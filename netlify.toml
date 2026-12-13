@@ -10,3 +10,6 @@
   from = "/api/*"
   to = "/.netlify/functions/:splat"
   status = 200
+
+[functions."report-weekly"]
+  schedule = "0 14 * * 0"
