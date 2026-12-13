@@ -71,6 +71,22 @@ function DailyView({ faculty }: { faculty: Faculty[] }) {
         <input type="date" value={date} onChange={e => setDate(e.target.value)} style={{ padding: 8 }} />
         <button onClick={() => setSession('day')} style={{ padding: 8, fontWeight: session === 'day' ? 'bold' : 'normal' }}>Day</button>
         <button onClick={() => setSession('evening')} style={{ padding: 8, fontWeight: session === 'evening' ? 'bold' : 'normal' }}>Evening</button>
+        
+        {/* ADDED: Generate Weekly Excel Button */}
+        <button 
+          onClick={async () => {
+            const res = await fetch('/api/report-weekly');
+            const data = await res.json();
+            if (data.ok) {
+              window.location.href = `/api/download-report?file=${data.filename}`;
+            } else {
+              alert('Failed to generate report');
+            }
+          }}
+          style={{ marginLeft: 'auto', padding: '8px 16px', background: '#28a745', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}
+        >
+          Generate Weekly Excel
+        </button>
       </div>
 
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
