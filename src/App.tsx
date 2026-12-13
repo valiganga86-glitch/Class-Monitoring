@@ -72,15 +72,20 @@ function DailyView({ faculty }: { faculty: Faculty[] }) {
         <button onClick={() => setSession('day')} style={{ padding: 8, fontWeight: session === 'day' ? 'bold' : 'normal' }}>Day</button>
         <button onClick={() => setSession('evening')} style={{ padding: 8, fontWeight: session === 'evening' ? 'bold' : 'normal' }}>Evening</button>
         
-        {/* ADDED: Generate Weekly Excel Button */}
+        {/* UPDATED: Generate Weekly Excel Button */}
         <button 
           onClick={async () => {
-            const res = await fetch('/api/report-weekly');
-            const data = await res.json();
-            if (data.ok) {
-              window.location.href = `/api/download-report?file=${data.filename}`;
-            } else {
-              alert('Failed to generate report');
+            try {
+              const res = await fetch('/api/report-weekly');
+              const data = await res.json();
+              
+              if (res.ok && data.ok) {
+                window.location.href = `/api/download-report?file=${data.filename}`;
+              } else {
+                alert('Failed to generate report: ' + (data.error || 'Unknown error'));
+              }
+            } catch (err) {
+              alert('Network error. Check your connection or server logs.');
             }
           }}
           style={{ marginLeft: 'auto', padding: '8px 16px', background: '#28a745', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}

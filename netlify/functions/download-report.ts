@@ -4,17 +4,26 @@ export default async (req: Request) => {
   const url = new URL(req.url);
   const filename = url.searchParams.get('file');
   
-  if (!filename) return new Response('File not found', { status: 404 });
+  if (!filename) return new Response('File parameter missing', { status: 400 });
 
   const store = getStore('reports');
-  const blob = await store.get(filename);
+  
+  try {
+    const blob = await store.get(filename);
 
-  if (!blob) return new Response('Report has not been generated yet', { status: 404 });
+    if (!blob) return new Response('Report has not been generated yet', { status: 404 });
 
-  return new Response(blob, {
-    headers: {
-      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'Content-Disposition': `attachment; filename="${filename}"`
-    }
-  });
+    // Convert Blob to ArrayBuffer for safe binary transfer
+    const arrayBuffer = await blob.arrayBuffer();
+
+    return new Response(arrayBuffer, {
+      headers: {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="${filename}"`
+      }
+    });
+  } catch (error) {
+    console.error("Download error:", error);
+    return new Response('Failed to download file', { status: 500 });
+  }
 };

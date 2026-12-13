@@ -6,9 +6,8 @@ export default async (_req: Request, _ctx: any) => {
   const db = getDatabase();
   const store = getStore('reports');
 
-  // 1. Calculate dates for this week (Monday to Sunday)
   const today = new Date();
-  const currentDay = today.getDay(); // 0 is Sunday, 1 is Monday
+  const currentDay = today.getDay(); 
   const distanceToMonday = currentDay === 0 ? -6 : 1 - currentDay;
   
   const monday = new Date(today.setDate(today.getDate() + distanceToMonday));
@@ -19,7 +18,6 @@ export default async (_req: Request, _ctx: any) => {
   const endDate = sunday.toISOString().split('T')[0];
 
   try {
-    // 2. Fetch data for the week
     const faculty = await db.sql`SELECT id, last_name, first_name FROM faculty WHERE active = true ORDER BY last_name`;
     const entries = await db.sql`
       SELECT faculty_id, entry_date, slot, status, minutes_late 
@@ -27,7 +25,6 @@ export default async (_req: Request, _ctx: any) => {
       WHERE entry_date >= ${startDate} AND entry_date <= ${endDate}
     `;
 
-    // 3. Create Excel Workbook
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Weekly Report');
 
@@ -44,10 +41,9 @@ export default async (_req: Request, _ctx: any) => {
       { header: 'Total Late', key: 'late', width: 15 }
     ];
 
-    // 4. Process data
     faculty.forEach((f: any) => {
       const rowData: any = { name: `${f.last_name}, ${f.first_name}`, absences: 0, late: 0 };
-      const days = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']; // JS getDay() index
+      const days = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
       const fEntries = entries.filter((e: any) => e.faculty_id === f.id);
 
@@ -55,7 +51,6 @@ export default async (_req: Request, _ctx: any) => {
         const d = new Date(e.entry_date).getDay();
         const dayKey = days[d];
         
-        // Format cell content: e.g., "08:00: P"
         const time = e.slot.split('-')[0];
         let text = `${time}: `;
         if (e.status === 'present') text += 'P';
@@ -70,19 +65,23 @@ export default async (_req: Request, _ctx: any) => {
       sheet.addRow(rowData);
     });
 
-    // Style headers
     sheet.getRow(1).font = { bold: true };
     sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD3D3D3' } };
 
-    // 5. Save to Netlify Blobs
+    // 1. FIX: Convert Buffer to Uint8Array to prevent file corruption
     const buffer = await workbook.xlsx.writeBuffer();
-    await store.set(`weekly-report-${startDate}.xlsx`, buffer as ArrayBuffer, {
+    const uint8Array = new Uint8Array(buffer);
+    
+    const filename = `weekly-report-${startDate}.xlsx`;
+
+    // 2. Save the correct binary format to Netlify Blobs
+    await store.set(filename, uint8Array, {
       metadata: { contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
     });
 
-    return Response.json({ ok: true, message: `Report generated for ${startDate} to ${endDate}`, filename: `weekly-report-${startDate}.xlsx` });
-  } catch (error) {
-    console.error(error);
-    return Response.json({ error: 'Failed to generate report' }, { status: 500 });
+    return Response.json({ ok: true, filename });
+  } catch (error: any) {
+    console.error("Report generation error:", error);
+    return Response.json({ error: error.message || 'Failed to generate report' }, { status: 500 });
   }
 };
