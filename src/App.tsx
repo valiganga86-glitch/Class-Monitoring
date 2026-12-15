@@ -2,7 +2,16 @@ import { useEffect, useState } from 'react';
 
 type Faculty = { id: number; last_name: string; first_name: string; middle_initial: string | null };
 type Schedule = { id: number; faculty_id: number; slot: string; room: string; session: string; subject: string | null; section: string | null };
-type Entry = { id: number; faculty_id: number; slot: string; status: string; minutes_late: number | null; activity_type: string | null };
+type Entry = {
+  id: number;
+  faculty_id: number;
+  slot: string;
+  status: string;
+  minutes_late: number | null;
+  activity_type: string | null;
+  activity_title: string | null;
+  note: string | null;
+};
 
 const ROOMS = [
   '301', '302', '303', '304', '305', '306', '307', '310', '311', '312',
@@ -21,7 +30,7 @@ export default function App() {
   return (
     <main style={{ padding: 24, fontFamily: 'system-ui' }}>
       <h1>CTU Naga — Daily Monitoring</h1>
-      
+
       <div style={{ display: 'flex', gap: 10, marginBottom: 20 }}>
         <button onClick={() => setView('daily')} style={{ padding: 10, fontWeight: view === 'daily' ? 'bold' : 'normal' }}>Daily Entry</button>
         <button onClick={() => setView('admin')} style={{ padding: 10, fontWeight: view === 'admin' ? 'bold' : 'normal' }}>Manage Schedule</button>
@@ -52,43 +61,62 @@ function DailyView({ faculty }: { faculty: Faculty[] }) {
       });
   }, [date, dow]);
 
-  async function saveEntry(faculty_id: number, schedule_id: number, slot: string, status: string, extra: Partial<Entry> = {}) {
+  async function saveEntry(
+    faculty_id: number,
+    schedule_id: number,
+    slot: string,
+    status: string,
+    extra: Partial<Entry> = {}
+  ) {
     const key = `${faculty_id}|${slot}`;
-    const newEntry = { 
-      ...entries[key], entry_date: date, faculty_id, schedule_id, slot, session, status, 
-      minutes_late: extra.minutes_late !== undefined ? extra.minutes_late : null,
-      activity_type: extra.activity_type !== undefined ? extra.activity_type : null,
-    };
-    setEntries(prev => ({ ...prev, [key]: newEntry as Entry }));
-    await fetch('/api/entries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(newEntry) });
+    const base = entries[key];
+
+    const newEntry = {
+      ...base,
+      entry_date: date,
+      faculty_id,
+      schedule_id,
+      slot,
+      session,
+      status,
+      minutes_late: extra.minutes_late !== undefined ? extra.minutes_late : (base?.minutes_late ?? null),
+      activity_type: extra.activity_type !== undefined ? extra.activity_type : (base?.activity_type ?? null),
+      activity_title: extra.activity_title !== undefined ? extra.activity_title : (base?.activity_title ?? null),
+      note: extra.note !== undefined ? extra.note : (base?.note ?? null),
+    } as Entry;
+
+    setEntries(prev => ({ ...prev, [key]: newEntry }));
+
+    await fetch('/api/entries', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(newEntry)
+    });
   }
 
   const slots = [...new Set(schedule.filter(s => s.session === session).map(s => s.slot))].sort();
 
   return (
     <div>
-      <div style={{ marginBottom: 20, display: 'flex', gap: 10, alignItems: 'center' }}>
+      <div style={{ marginBottom: 20, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <input type="date" value={date} onChange={e => setDate(e.target.value)} style={{ padding: 8 }} />
         <button onClick={() => setSession('day')} style={{ padding: 8, fontWeight: session === 'day' ? 'bold' : 'normal' }}>Day</button>
         <button onClick={() => setSession('evening')} style={{ padding: 8, fontWeight: session === 'evening' ? 'bold' : 'normal' }}>Evening</button>
-        
-        {/* UPDATED: Generate Weekly Excel Button */}
-        <button 
-          onClick={async () => {
-            try {
-              const res = await fetch('/api/report-weekly');
-              const data = await res.json();
-              
-              if (res.ok && data.ok) {
-                window.location.href = `/api/download-report?file=${data.filename}`;
-              } else {
-                alert('Failed to generate report: ' + (data.error || 'Unknown error'));
-              }
-            } catch (err) {
-              alert('Network error. Check your connection or server logs.');
-            }
+
+        <button
+          onClick={() => {
+            window.location.href = `/api/report-daily-download?date=${date}&t=${Date.now()}`;
           }}
-          style={{ marginLeft: 'auto', padding: '8px 16px', background: '#28a745', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}
+          style={{ marginLeft: 'auto', padding: '8px 16px', background: '#0d6efd', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}
+        >
+          Download Daily Excel
+        </button>
+
+        <button
+          onClick={() => {
+            window.location.href = `/api/report-weekly?direct=1&t=${Date.now()}`;
+          }}
+          style={{ padding: '8px 16px', background: '#28a745', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer' }}
         >
           Generate Weekly Excel
         </button>
@@ -112,10 +140,13 @@ function DailyView({ faculty }: { faculty: Faculty[] }) {
                 {slots.map(slot => {
                   const sched = rowSchedules.find(s => s.slot === slot);
                   if (!sched) return <td key={slot} style={{ background: '#fafafa', border: '1px solid #ccc' }} />;
-                  
+
                   const entry = entries[`${f.id}|${slot}`];
                   const status = entry?.status || 'present';
-                  const bgColor = status === 'not_present' ? '#fee2e2' : status === 'late' ? '#ffedd5' : '#dcfce7';
+                  const bgColor =
+                    status === 'not_present' ? '#fee2e2' :
+                    status === 'late' ? '#ffedd5' :
+                    '#dcfce7';
 
                   return (
                     <td key={slot} style={{ padding: 4, border: '1px solid #ccc', background: bgColor }}>
@@ -126,18 +157,81 @@ function DailyView({ faculty }: { faculty: Faculty[] }) {
                         {sched.section || 'No Section'} • Room: {sched.room}
                       </div>
 
-                      <select value={status} onChange={e => saveEntry(f.id, sched.id, slot, e.target.value, { minutes_late: null })} style={{ width: '100%', marginBottom: 4 }}>
+                      <select
+                        value={status}
+                        onChange={e => {
+                          const newStatus = e.target.value;
+                          saveEntry(f.id, sched.id, slot, newStatus, {
+                            minutes_late: null,
+                            activity_type: newStatus === 'activity' ? 'written' : null,
+                            activity_title: null,
+                            note: null
+                          });
+                        }}
+                        style={{ width: '100%', marginBottom: 4 }}
+                      >
                         <option value="present">Present</option>
                         <option value="not_present">Not Present</option>
                         <option value="late">Late</option>
                         <option value="consultation_no_class">Consultation</option>
                         <option value="activity">Activity</option>
                       </select>
+
                       {status === 'late' && (
-                        <input type="number" placeholder="Min late" value={entry?.minutes_late || ''} onChange={e => {
-                          const val = e.target.value;
-                          saveEntry(f.id, sched.id, slot, 'late', { minutes_late: val ? parseInt(val) : null });
-                        }} style={{ width: '100%' }} />
+                        <input
+                          type="number"
+                          placeholder="Min late"
+                          value={entry?.minutes_late ?? ''}
+                          onChange={e => {
+                            const val = e.target.value;
+                            saveEntry(f.id, sched.id, slot, 'late', {
+                              minutes_late: val ? parseInt(val) : null
+                            });
+                          }}
+                          style={{ width: '100%', marginBottom: 4 }}
+                        />
+                      )}
+
+                      {status === 'activity' && (
+                        <>
+                          <select
+                            value={entry?.activity_type || 'written'}
+                            onChange={e => {
+                              saveEntry(f.id, sched.id, slot, 'activity', {
+                                activity_type: e.target.value
+                              });
+                            }}
+                            style={{ width: '100%', marginBottom: 4 }}
+                          >
+                            <option value="written">Written</option>
+                            <option value="performance_task">Performance Task</option>
+                          </select>
+                          <input
+                            type="text"
+                            placeholder="Activity title / details"
+                            value={entry?.activity_title || ''}
+                            onChange={e => {
+                              saveEntry(f.id, sched.id, slot, 'activity', {
+                                activity_title: e.target.value || null
+                              });
+                            }}
+                            style={{ width: '100%' }}
+                          />
+                        </>
+                      )}
+
+                      {status === 'consultation_no_class' && (
+                        <input
+                          type="text"
+                          placeholder="Note (optional)"
+                          value={entry?.note || ''}
+                          onChange={e => {
+                            saveEntry(f.id, sched.id, slot, 'consultation_no_class', {
+                              note: e.target.value || null
+                            });
+                          }}
+                          style={{ width: '100%' }}
+                        />
                       )}
                     </td>
                   );
@@ -155,7 +249,7 @@ function DailyView({ faculty }: { faculty: Faculty[] }) {
 function AdminView({ faculty }: { faculty: Faculty[] }) {
   const [day, setDay] = useState(new Date().getDay());
   const [schedules, setSchedules] = useState<Schedule[]>([]);
-  
+
   const [facultyId, setFacultyId] = useState('');
   const [session, setSession] = useState('day');
   const [startTime, setStartTime] = useState('08:00');
@@ -177,11 +271,11 @@ function AdminView({ faculty }: { faculty: Faculty[] }) {
     await fetch('/api/schedule', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ 
-        faculty_id: parseInt(facultyId), 
-        day_of_week: day, 
-        session, 
-        slot, 
+      body: JSON.stringify({
+        faculty_id: parseInt(facultyId),
+        day_of_week: day,
+        session,
+        slot,
         room,
         subject: subject.trim() || null,
         section: section.trim() || null
@@ -189,7 +283,7 @@ function AdminView({ faculty }: { faculty: Faculty[] }) {
     });
 
     fetch(`/api/schedule?dow=${day}`).then(r => r.json()).then(setSchedules);
-    setRoom(''); 
+    setRoom('');
     setSubject('');
     setSection('');
   }
